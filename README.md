@@ -144,7 +144,7 @@ later, and after 30 seconds on older versions. To opt out, set
 | Tag | Meaning |
 | --- | --- |
 | `2.95.0` | Exact release. Pin this in production. |
-| `2.94` | Latest patch of that minor. |
+| `2.95` | Latest patch of that minor. |
 | `latest` | Latest release. |
 
 ### Build the image yourself
