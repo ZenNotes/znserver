@@ -212,31 +212,47 @@ func forgetTrashedUnder(origins TrashOrigins, dir string) TrashOrigins {
 	return next
 }
 
-// moveTrashedUnder rekeys everything at or under oldDir to newDir: a folder in
-// the trash renamed or moved. Not in the shared table: only the server renames
-// folders inside the trash through this code.
-func moveTrashedUnder(origins TrashOrigins, oldDir, newDir string) TrashOrigins {
-	if oldDir == "" || oldDir == newDir {
+// followMove is the record after a note or folder moved from `from` (in
+// fromFolder) to `to` (in toFolder), whatever moved it: a rename, a Move, an
+// Archive, a folder rename, or a sync move from an offline copy.
+//
+//   - Both in the trash: entries at and under `from` move to `to`, and
+//     whatever the record said at or under `to` goes (it was stale).
+//   - Into the trash: recorded like a trash from fromFolder.
+//   - Out of the trash: entries at and under `from` go, as a restore's does.
+//   - Neither: the same record back.
+func followMove(origins TrashOrigins, from string, fromFolder NoteFolder, to string, toFolder NoteFolder) TrashOrigins {
+	switch {
+	case fromFolder == FolderTrash && toFolder == FolderTrash:
+		return moveTrashed(origins, from, to)
+	case toFolder == FolderTrash:
+		return recordTrashed(origins, to, fromFolder)
+	case fromFolder == FolderTrash:
+		return forgetTrashedUnder(origins, from)
+	}
+	return origins
+}
+
+func moveTrashed(origins TrashOrigins, from, to string) TrashOrigins {
+	if from == to {
 		return origins
 	}
+	under := func(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
 	next := TrashOrigins{}
 	changed := false
 	for path, origin := range origins {
-		if path == oldDir || strings.HasPrefix(path, oldDir+"/") {
+		switch {
+		case under(path, from):
+			next[to+strings.TrimPrefix(path, from)] = origin
 			changed = true
-			next[newDir+strings.TrimPrefix(path, oldDir)] = origin
+		case under(path, to):
+			changed = true
+		default:
+			next[path] = origin
 		}
 	}
 	if !changed {
 		return origins
-	}
-	for path, origin := range origins {
-		if path == oldDir || strings.HasPrefix(path, oldDir+"/") {
-			continue
-		}
-		if _, taken := next[path]; !taken {
-			next[path] = origin
-		}
 	}
 	return next
 }
@@ -305,29 +321,21 @@ func (v *Vault) updateTrashOriginsLocked(change func(TrashOrigins) TrashOrigins)
 	}
 }
 
-// trashOriginsNoteMovedLocked keeps the record right after a note moved from
-// oldAbs (in folder from) to newAbs (in folder to), whatever moved it: trash,
-// restore, archive, a move, a rename, or a sync move from an offline copy.
-//
-//   - Out of the trash: the old entry goes.
-//   - Into the trash from elsewhere: recorded from the folder it left (the notes
-//     area clears a stale entry at that path).
-//   - Within the trash (a rename): the entry follows the note.
-func (v *Vault) trashOriginsNoteMovedLocked(oldAbs string, from NoteFolder, newAbs string, to NoteFolder) {
+// trashOriginsMovedLocked keeps the record right after a note or folder
+// moved from oldAbs (in folder from) to newAbs (in folder to), whatever moved
+// it: trash, restore, archive, a move, a rename, a folder rename, or a sync
+// move from an offline copy. followMove decides; a move that never touches
+// the trash never reads the record.
+func (v *Vault) trashOriginsMovedLocked(oldAbs string, from NoteFolder, newAbs string, to NoteFolder) {
 	if from != FolderTrash && to != FolderTrash {
 		return
 	}
 	oldKey, newKey := v.vaultRelKey(oldAbs), v.vaultRelKey(newAbs)
+	if newKey == "" || newKey == "." || (from == FolderTrash && (oldKey == "" || oldKey == ".")) {
+		return
+	}
 	v.updateTrashOriginsLocked(func(origins TrashOrigins) TrashOrigins {
-		source := from
-		if from == FolderTrash {
-			source = origins[oldKey]
-			origins = forgetTrashed(origins, oldKey)
-		}
-		if to == FolderTrash {
-			origins = recordTrashed(origins, newKey, source)
-		}
-		return origins
+		return followMove(origins, oldKey, from, newKey, to)
 	})
 }
 
@@ -351,17 +359,5 @@ func (v *Vault) trashOriginsFolderRemovedLocked(abs string) {
 	}
 	v.updateTrashOriginsLocked(func(origins TrashOrigins) TrashOrigins {
 		return forgetTrashedUnder(origins, dir)
-	})
-}
-
-// trashOriginsFolderMovedLocked rekeys the entries under a folder renamed or
-// moved inside the trash.
-func (v *Vault) trashOriginsFolderMovedLocked(oldAbs, newAbs string) {
-	oldDir, newDir := v.vaultRelKey(oldAbs), v.vaultRelKey(newAbs)
-	if oldDir == "" || oldDir == "." || newDir == "" || newDir == "." {
-		return
-	}
-	v.updateTrashOriginsLocked(func(origins TrashOrigins) TrashOrigins {
-		return moveTrashedUnder(origins, oldDir, newDir)
 	})
 }

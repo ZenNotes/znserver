@@ -2200,7 +2200,7 @@ func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
 	if err != nil {
 		return NoteMeta{}, err
 	}
-	v.trashOriginsNoteMovedLocked(abs, folder, newAbs, folder)
+	v.trashOriginsMovedLocked(abs, folder, newAbs, folder)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2377,7 +2377,7 @@ func (v *Vault) moveBetweenFoldersLocked(rel string, target NoteFolder) (NoteMet
 	if err != nil {
 		return NoteMeta{}, err
 	}
-	v.trashOriginsNoteMovedLocked(abs, source, newAbs, target)
+	v.trashOriginsMovedLocked(abs, source, newAbs, target)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2494,7 +2494,7 @@ func (v *Vault) MoveNote(rel string, target NoteFolder, targetSubpath string) (N
 	if err != nil {
 		return NoteMeta{}, err
 	}
-	v.trashOriginsNoteMovedLocked(abs, source, newAbs, target)
+	v.trashOriginsMovedLocked(abs, source, newAbs, target)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2630,7 +2630,7 @@ func (v *Vault) RenameFolder(folder NoteFolder, oldSub, newSub string) (string, 
 		return "", err
 	}
 	if folder == FolderTrash {
-		v.trashOriginsFolderMovedLocked(oldAbs, newAbs)
+		v.trashOriginsMovedLocked(oldAbs, FolderTrash, newAbs, FolderTrash)
 	}
 	v.invalidateTextSearchCache()
 	rel, _ := filepath.Rel(base, newAbs)

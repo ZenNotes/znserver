@@ -371,3 +371,29 @@ func assertRecordHidden(t *testing.T, v *Vault) {
 		}
 	}
 }
+
+func TestMoveInsideTheTrashOntoAStaleEntryClearsIt(t *testing.T) {
+	v := newTrashVault(t)
+	note := mustCreate(t, v, FolderInbox, "b", "Work")
+	mustTrash(t, v, note.Path, "trash/Work/b.md")
+	// An older program left an entry where the note is about to land.
+	writeOriginsFile(t, v, `{"version":1,"origins":{"trash/b.md":"quick"}}`)
+	moved, err := v.MoveNote("trash/Work/b.md", FolderTrash, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Path != "trash/b.md" {
+		t.Fatalf("moved to %s", moved.Path)
+	}
+	wantOrigins(t, v, map[string]string{})
+	mustRestore(t, v, "trash/b.md", "inbox/b.md", FolderInbox)
+
+	// A folder renamed in the trash onto stale entries drops them too.
+	a := mustCreate(t, v, FolderArchive, "a", "Work")
+	mustTrash(t, v, a.Path, "trash/Work/a.md")
+	writeOriginsFile(t, v, `{"version":1,"origins":{"trash/Work/a.md":"archive","trash/Jobs/old.md":"quick"}}`)
+	if _, err := v.RenameFolder(FolderTrash, "Work", "Jobs"); err != nil {
+		t.Fatal(err)
+	}
+	wantOrigins(t, v, map[string]string{"trash/Jobs/a.md": "archive"})
+}

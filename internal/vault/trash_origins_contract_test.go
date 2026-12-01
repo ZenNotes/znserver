@@ -14,14 +14,17 @@ import (
 // same way.
 
 type trashOriginsCase struct {
-	Name      string            `json:"name"`
-	Text      *string           `json:"text"`
-	Origins   map[string]string `json:"origins"`
-	TrashPath string            `json:"trashPath"`
-	From      string            `json:"from"`
-	Target    string            `json:"target"`
-	Dir       string            `json:"dir"`
-	After     map[string]string `json:"after"`
+	Name       string            `json:"name"`
+	Text       *string           `json:"text"`
+	Origins    map[string]string `json:"origins"`
+	TrashPath  string            `json:"trashPath"`
+	From       string            `json:"from"`
+	FromFolder string            `json:"fromFolder"`
+	To         string            `json:"to"`
+	ToFolder   string            `json:"toFolder"`
+	Target     string            `json:"target"`
+	Dir        string            `json:"dir"`
+	After      map[string]string `json:"after"`
 }
 
 func toTrashOrigins(in map[string]string) TrashOrigins {
@@ -53,6 +56,7 @@ func TestSharedTrashOriginsContract(t *testing.T) {
 		Restore     []trashOriginsCase `json:"restore"`
 		Forget      []trashOriginsCase `json:"forget"`
 		ForgetUnder []trashOriginsCase `json:"forgetUnder"`
+		Move        []trashOriginsCase `json:"move"`
 	}
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
@@ -62,7 +66,7 @@ func TestSharedTrashOriginsContract(t *testing.T) {
 	}
 	for name, section := range map[string][]trashOriginsCase{
 		"parse": fixture.Parse, "serialize": fixture.Serialize, "record": fixture.Record,
-		"restore": fixture.Restore, "forget": fixture.Forget, "forgetUnder": fixture.ForgetUnder,
+		"restore": fixture.Restore, "forget": fixture.Forget, "forgetUnder": fixture.ForgetUnder, "move": fixture.Move,
 	} {
 		if len(section) == 0 {
 			t.Fatalf("section %s is empty", name)
@@ -135,6 +139,13 @@ func TestSharedTrashOriginsContract(t *testing.T) {
 		t.Run("forgetUnder/"+tc.Name, func(t *testing.T) {
 			input := toTrashOrigins(tc.Origins)
 			equal(t, forgetTrashedUnder(input, tc.Dir), tc.After)
+			unchanged(t, input, tc.Origins)
+		})
+	}
+	for _, tc := range fixture.Move {
+		t.Run("move/"+tc.Name, func(t *testing.T) {
+			input := toTrashOrigins(tc.Origins)
+			equal(t, followMove(input, tc.From, NoteFolder(tc.FromFolder), tc.To, NoteFolder(tc.ToFolder)), tc.After)
 			unchanged(t, input, tc.Origins)
 		})
 	}

@@ -989,7 +989,7 @@ func (v *Vault) syncTrashOriginsMovedLocked(previous, next string) {
 	if previous != "" {
 		oldAbs = filepath.Join(v.root, filepath.FromSlash(previous))
 	}
-	v.trashOriginsNoteMovedLocked(oldAbs, from, filepath.Join(v.root, filepath.FromSlash(next)), to)
+	v.trashOriginsMovedLocked(oldAbs, from, filepath.Join(v.root, filepath.FromSlash(next)), to)
 }
 
 func (v *Vault) syncTrashOriginsRemovedLocked(rel string) {
