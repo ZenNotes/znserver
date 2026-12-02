@@ -2200,6 +2200,7 @@ func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
 	if err != nil {
 		return NoteMeta{}, err
 	}
+	v.trashOriginsMovedLocked(abs, folder, newAbs, folder)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2262,6 +2263,9 @@ func (v *Vault) DeleteNote(rel string) error {
 	if err := v.relocateFolderTrees([][2]string{{abs, filepath.Join(temporary, "content")}, {comments, filepath.Join(temporary, "comments")}}, func() error { return nil }); err != nil {
 		return err
 	}
+	if folder, ok := v.folderOf(abs); ok {
+		v.trashOriginsNoteRemovedLocked(abs, folder)
+	}
 	v.invalidateTextSearchCache()
 	// Cleanup cannot resurrect comments at a live note path.
 	if err := os.RemoveAll(temporary); err != nil {
@@ -2275,8 +2279,20 @@ func (v *Vault) DeleteNote(rel string) error {
 func (v *Vault) MoveToTrash(rel string) (NoteMeta, error) {
 	return v.moveBetweenFolders(rel, FolderTrash)
 }
+
+// RestoreFromTrash puts a trashed note back in the folder it was trashed from
+// (the Archive or the Quick Notes, as .zennotes/trash-origins.json records it)
+// or, with no entry, in the notes area, keeping its subfolder either way.
 func (v *Vault) RestoreFromTrash(rel string) (NoteMeta, error) {
-	return v.moveBetweenFolders(rel, FolderInbox)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	target := FolderInbox
+	if abs, err := SafeJoin(v.root, rel); err == nil {
+		if folder, ok := v.folderOf(abs); ok && folder == FolderTrash {
+			target = restoreTarget(v.readTrashOriginsLocked(), v.vaultRelKey(abs))
+		}
+	}
+	return v.moveBetweenFoldersLocked(rel, target)
 }
 func (v *Vault) ArchiveNote(rel string) (NoteMeta, error) {
 	return v.moveBetweenFolders(rel, FolderArchive)
@@ -2308,10 +2324,15 @@ func (v *Vault) folderSubpathOf(abs string) string {
 func (v *Vault) moveBetweenFolders(rel string, target NoteFolder) (NoteMeta, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.moveBetweenFoldersLocked(rel, target)
+}
+
+func (v *Vault) moveBetweenFoldersLocked(rel string, target NoteFolder) (NoteMeta, error) {
 	abs, err := SafeJoin(v.root, rel)
 	if err != nil {
 		return NoteMeta{}, err
 	}
+	source, _ := v.folderOf(abs)
 	title := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
 	// Mirror the source subfolder in the destination so a round-trip
 	// (archive → unarchive, trash → restore) puts the note back where
@@ -2356,6 +2377,7 @@ func (v *Vault) moveBetweenFolders(rel string, target NoteFolder) (NoteMeta, err
 	if err != nil {
 		return NoteMeta{}, err
 	}
+	v.trashOriginsMovedLocked(abs, source, newAbs, target)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2385,6 +2407,7 @@ func (v *Vault) EmptyTrash() error {
 	if err := v.relocateFolderTrees([][2]string{{trashDir, filepath.Join(temporary, "content")}, {comments, filepath.Join(temporary, "comments")}}, func() error { return nil }); err != nil {
 		return err
 	}
+	v.trashOriginsFolderRemovedLocked(trashDir)
 	v.invalidateTextSearchCache()
 	if err := os.RemoveAll(temporary); err != nil {
 		log.Printf("trash cleanup pending: %v", err)
@@ -2430,6 +2453,7 @@ func (v *Vault) MoveNote(rel string, target NoteFolder, targetSubpath string) (N
 	if !IsValidFolder(target) {
 		return NoteMeta{}, fmt.Errorf("invalid folder: %s", target)
 	}
+	source, _ := v.folderOf(abs)
 	destDir, err := v.folderRoot(target)
 	if err != nil {
 		return NoteMeta{}, err
@@ -2470,6 +2494,7 @@ func (v *Vault) MoveNote(rel string, target NoteFolder, targetSubpath string) (N
 	if err != nil {
 		return NoteMeta{}, err
 	}
+	v.trashOriginsMovedLocked(abs, source, newAbs, target)
 	v.invalidateTextSearchCache()
 	return meta, nil
 }
@@ -2604,6 +2629,9 @@ func (v *Vault) RenameFolder(folder NoteFolder, oldSub, newSub string) (string, 
 	if err != nil {
 		return "", err
 	}
+	if folder == FolderTrash {
+		v.trashOriginsMovedLocked(oldAbs, FolderTrash, newAbs, FolderTrash)
+	}
 	v.invalidateTextSearchCache()
 	rel, _ := filepath.Rel(base, newAbs)
 	return filepath.ToSlash(rel), nil
@@ -2648,6 +2676,9 @@ func (v *Vault) DeleteFolder(folder NoteFolder, subpath string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if folder == FolderTrash {
+		v.trashOriginsFolderRemovedLocked(abs)
 	}
 	v.invalidateTextSearchCache()
 	// Cleanup cannot resurrect comments at a live note path.

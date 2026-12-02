@@ -787,6 +787,7 @@ func (v *Vault) syncApplyLocked(index int, m SyncMutation) (syncRecord, error) {
 		}
 		syncDir(filepath.Dir(abs))
 		v.syncPruneEmptyParents(item.Path)
+		v.syncTrashOriginsRemovedLocked(item.Path)
 		return s.emit(syncRecord{ItemID: item.ItemID, Type: "delete", Path: item.Path, Revision: item.Revision + 1, OperationID: m.OperationID}), nil
 	case "move":
 		previous := item.Path
@@ -795,6 +796,7 @@ func (v *Vault) syncApplyLocked(index int, m SyncMutation) (syncRecord, error) {
 		}
 		v.syncPruneEmptyParents(previous)
 		v.syncDirsOf(previous, m.Path)
+		v.syncTrashOriginsMovedLocked(previous, m.Path)
 		return s.emit(syncRecord{
 			ItemID: item.ItemID, Type: "move", Path: m.Path, PreviousPath: previous,
 			Revision: item.Revision + 1, MtimeNs: v.syncMtime(m.Path), OperationID: m.OperationID,
@@ -836,8 +838,15 @@ func (v *Vault) syncApplyLocked(index int, m SyncMutation) (syncRecord, error) {
 	}
 	if rec.PreviousPath != "" {
 		v.syncDirsOf(rec.PreviousPath, m.Path)
+		v.syncTrashOriginsMovedLocked(rec.PreviousPath, m.Path)
 	} else {
 		v.syncDirsOf(m.Path)
+		if item == nil {
+			// A new file in the trash came from a copy that keeps its own
+			// record: clear any stale entry here, so it restores to the
+			// notes area rather than wherever an older note went.
+			v.syncTrashOriginsMovedLocked("", m.Path)
+		}
 	}
 	rec.MtimeNs = v.syncMtime(m.Path)
 	return s.emit(rec), nil
@@ -959,5 +968,33 @@ func (v *Vault) syncPruneEmptyParents(rel string) {
 			return // not empty, or not ours to remove
 		}
 		dir = path.Dir(dir)
+	}
+}
+
+// The trash-origins record (.zennotes/trash-origins.json) follows sync changes
+// the way it follows the vault's own moves: a copy that trashes a note from the
+// Archive sends a move from archive/ to the trash, and restoring it here should
+// put it back. The record itself is never synced (shouldSyncPath refuses it).
+
+func (v *Vault) syncTrashOriginsMovedLocked(previous, next string) {
+	folderOfRel := func(rel string) NoteFolder {
+		if rel == "" {
+			return ""
+		}
+		folder, _ := v.folderOf(filepath.Join(v.root, filepath.FromSlash(rel)))
+		return folder
+	}
+	from, to := folderOfRel(previous), folderOfRel(next)
+	oldAbs := ""
+	if previous != "" {
+		oldAbs = filepath.Join(v.root, filepath.FromSlash(previous))
+	}
+	v.trashOriginsMovedLocked(oldAbs, from, filepath.Join(v.root, filepath.FromSlash(next)), to)
+}
+
+func (v *Vault) syncTrashOriginsRemovedLocked(rel string) {
+	abs := filepath.Join(v.root, filepath.FromSlash(rel))
+	if folder, ok := v.folderOf(abs); ok {
+		v.trashOriginsNoteRemovedLocked(abs, folder)
 	}
 }
