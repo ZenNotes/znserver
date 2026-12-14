@@ -562,6 +562,12 @@ how much of the vault can make that trip.
   error too, so it can never leave a credential seeing more than you meant.
 - **The vault stays put.** With `ZENNOTES_VAULT_PATH` set, the server refuses to switch
   vaults, so a token can never end up on another one.
+- **Databases have their own tools.** `list_databases`, `describe_database`, `list_records`
+  and `read_record` read a `.base` database, and a credential that can write also gets
+  `create_record`, `update_record` and `delete_record`. They address a record by its id,
+  check each value against its field's type as the app does, and keep record pages in step,
+  so an assistant never edits `data.csv` or `schema.json` itself. A database whose folder is
+  outside a credential's paths does not exist for it.
 - **Each request stands alone.** `/mcp` issues no session IDs and answers `GET` with 405.
 - **Limits.** At most 32 requests are open at once, or 16 with a memory limit up to 2 GiB and 8
   up to 800 MiB, shared equally between credentials. A request waits 2 seconds for a place before
