@@ -381,6 +381,8 @@ type NoteMeta struct {
 	Size           int64      `json:"size"`
 	Tags           []string   `json:"tags"`
 	Wikilinks      []string   `json:"wikilinks"`
+	Aliases        []string   `json:"aliases"`
+	MarkdownHrefs  []string   `json:"markdownHrefs"`
 	AssetEmbeds    []string   `json:"assetEmbeds"`
 	HasAttachments bool       `json:"hasAttachments"`
 	Excerpt        string     `json:"excerpt"`

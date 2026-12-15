@@ -30,7 +30,7 @@ const (
 	internalVaultDir      = ".zennotes"
 	vaultSettingsFile     = "vault.json"
 	noteMetaCacheFile     = "note-meta-cache-v1.json"
-	noteMetaCacheVersion  = 5 // the desktop writes this file too, as 3 and 4: stay off its numbers
+	noteMetaCacheVersion  = 7 // aliases and Markdown links. Desktop owns version 6.
 	noteCommentsDir       = "comments"
 	noteCommentsSuffix    = ".comments.json"
 	noteMetaReadLimit     = 64
@@ -1122,7 +1122,7 @@ func validCachedNoteMeta(meta NoteMeta, path string) bool {
 	if meta.Path != path || meta.Title == "" || !IsValidFolder(meta.Folder) {
 		return false
 	}
-	if meta.Tags == nil || meta.Wikilinks == nil || meta.AssetEmbeds == nil {
+	if meta.Tags == nil || meta.Wikilinks == nil || meta.AssetEmbeds == nil || meta.Aliases == nil || meta.MarkdownHrefs == nil {
 		return false
 	}
 	return true
@@ -1578,20 +1578,24 @@ func kindForExt(ext string) string {
 // color like "#1971c2" in the scene must not register as a #tag.
 func buildNoteMeta(relPosix, title string, folder NoteFolder, info os.FileInfo, bodyStr, preambleFolder string) NoteMeta {
 	meta := NoteMeta{
-		Path:        relPosix,
-		Title:       title,
-		Folder:      folder,
-		CreatedAt:   info.ModTime().UnixMilli(),
-		UpdatedAt:   info.ModTime().UnixMilli(),
-		Size:        info.Size(),
-		Tags:        []string{},
-		Wikilinks:   []string{},
-		AssetEmbeds: []string{},
+		Path:          relPosix,
+		Title:         title,
+		Folder:        folder,
+		CreatedAt:     info.ModTime().UnixMilli(),
+		UpdatedAt:     info.ModTime().UnixMilli(),
+		Size:          info.Size(),
+		Tags:          []string{},
+		Wikilinks:     []string{},
+		Aliases:       []string{},
+		MarkdownHrefs: []string{},
+		AssetEmbeds:   []string{},
 	}
 	if isExcalidrawName(relPosix) {
 		return meta
 	}
 	meta.Wikilinks = ExtractWikilinks(bodyStr)
+	meta.Aliases = frontmatterAliases(bodyStr)
+	meta.MarkdownHrefs = markdownLinkHrefs(bodyStr)
 	meta.AssetEmbeds = ExtractAssetEmbeds(bodyStr)
 	meta.HasAttachments = BodyHasLocalAsset(bodyStr)
 	meta.Excerpt = BuildExcerpt(bodyStr)

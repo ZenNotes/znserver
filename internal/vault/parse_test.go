@@ -377,3 +377,27 @@ func TestExtractAssetEmbedsMatchesDesktopTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestNoteSearchMetadata(t *testing.T) {
+	v, err := New(t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "---\naliases: [Deer Park, Nara, Deer Park]\n---\n[train](Kyoto.md \"trip\") [map](<City map.md>) `[skip](Code.md)`\n[again](Kyoto.md)\n~~~\n[skip](Example.md)\n~~~"
+	meta, err := v.WriteNote("inbox/Nara.md", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(meta.Aliases, []string{"Deer Park", "Nara"}) || !reflect.DeepEqual(meta.MarkdownHrefs, []string{"City map.md", "Kyoto.md"}) {
+		t.Fatalf("wrong index: %+v", meta)
+	}
+	if got := frontmatterAliases("---\nalias: Deer Park\n---\n"); !reflect.DeepEqual(got, []string{"Deer Park"}) {
+		t.Fatalf("scalar alias: %v", got)
+	}
+	if got := frontmatterAliases("---\naliases:\n  - First\n  - Second\n---\n"); !reflect.DeepEqual(got, []string{"First", "Second"}) {
+		t.Fatalf("list: %v", got)
+	}
+	if got := markdownLinkHrefs("No links"); got == nil || len(got) != 0 {
+		t.Fatalf("want [] not null: %v", got)
+	}
+}

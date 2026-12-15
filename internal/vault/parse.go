@@ -780,3 +780,60 @@ func itoa(n int) string {
 	}
 	return string(buf[i:])
 }
+
+// Match shared-domain/frontmatter.ts. Spaces in a scalar alias are significant.
+func frontmatterAliases(body string) []string {
+	out := []string{}
+	match := frontmatterRe.FindStringSubmatch(body)
+	if len(match) < 2 {
+		return out
+	}
+	fields := parseTaskFrontmatter(match[1])
+	values, ok := fields["aliases"]
+	if !ok {
+		values = fields["alias"]
+	}
+	seen := map[string]bool{}
+	for _, raw := range values {
+		alias := strings.TrimSpace(raw)
+		if alias != "" && !seen[alias] {
+			seen[alias] = true
+			out = append(out, alias)
+		}
+	}
+	return out
+}
+
+var angleLinkRe = regexp.MustCompile(`\[[^\]]*\]\(<([^>]+)>\)`)
+var plainLinkRe = regexp.MustCompile(`\[[^\]]*\]\(([^)]+)\)`)
+
+// Keep raw targets in the same order as shared-domain/markdown-hrefs.ts.
+// The client resolves relative paths and fragments against the source note.
+func markdownLinkHrefs(body string) []string {
+	out := []string{}
+	if !strings.Contains(body, "](") {
+		return out
+	}
+	stripped := stripCodeContent(body)
+	seen := map[string]bool{}
+	add := func(href string) {
+		if href != "" && !seen[href] {
+			seen[href] = true
+			out = append(out, href)
+		}
+	}
+	for _, m := range angleLinkRe.FindAllStringSubmatch(stripped, -1) {
+		add(strings.Trim(m[1], assetEmbedTrimSpace))
+	}
+	for _, m := range plainLinkRe.FindAllStringSubmatch(stripped, -1) {
+		href := strings.Trim(m[1], assetEmbedTrimSpace)
+		if strings.HasPrefix(href, "<") {
+			continue
+		}
+		if i := strings.IndexAny(href, assetEmbedTrimSpace); i >= 0 {
+			href = href[:i]
+		}
+		add(href)
+	}
+	return out
+}
