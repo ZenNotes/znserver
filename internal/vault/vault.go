@@ -429,6 +429,10 @@ func cloneSettings(settings VaultSettings) VaultSettings {
 	if settings.Templates != nil {
 		templates = &TemplateFolderSettings{Folder: settings.Templates.Folder}
 	}
+	var oneLine *OneLineSettings
+	if settings.OneLine != nil {
+		oneLine = &OneLineSettings{Folder: settings.OneLine.Folder}
+	}
 	var harper *HarperSettings
 	if settings.Harper != nil {
 		words := make([]string, len(settings.Harper.Words))
@@ -483,6 +487,7 @@ func cloneSettings(settings VaultSettings) VaultSettings {
 		Tasks:             tasks,
 		TypstPreambles:    typstPreambles,
 		Templates:         templates,
+		OneLine:           oneLine,
 		Harper:            harper,
 	}
 }
@@ -689,6 +694,7 @@ func normalizeVaultSettings(value VaultSettings, fallbackPrimary PrimaryNotesLoc
 		Tasks:             normalizeTasksSettings(value.Tasks),
 		TypstPreambles:    normalizeTypstPreambleSettings(value.TypstPreambles),
 		Templates:         normalizeTemplateFolderSettings(value.Templates),
+		OneLine:           normalizeOneLineSettings(value.OneLine),
 		Harper:            normalizeHarperSettings(value.Harper),
 	}
 }
@@ -2627,6 +2633,9 @@ func (v *Vault) RenameFolder(folder NoteFolder, oldSub, newSub string) (string, 
 		next.Tasks = rewriteTasksFoldersForRename(settings.Tasks, filepath.ToSlash(oldVaultRel), filepath.ToSlash(newVaultRel))
 		// So does the template folder (#1024).
 		next.Templates = rewriteTemplateFolderForRename(settings.Templates, filepath.ToSlash(oldVaultRel), filepath.ToSlash(newVaultRel))
+		oldInArea, _ := filepath.Rel(base, oldAbs)
+		newInArea, _ := filepath.Rel(base, newAbs)
+		next.OneLine = rewriteOneLineForRename(settings.OneLine, folder, filepath.ToSlash(oldInArea), filepath.ToSlash(newInArea))
 		_, err := v.setSettingsLocked(next)
 		return err
 	})

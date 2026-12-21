@@ -325,6 +325,10 @@ type VaultSettings struct {
 	// reason as Tasks above. Its JSON hook and normalizer live in
 	// template_folder.go.
 	Templates *TemplateFolderSettings `json:"templates,omitempty"`
+	// The one line a day journal. Mirrors shared/ipc.ts VaultSettings.oneLine; a
+	// first-class field for the same round-trip reason as Tasks above. Its JSON
+	// hook and normalizer live in one_line.go.
+	OneLine *OneLineSettings `json:"oneLine,omitempty"`
 	// Harper grammar-checker data that belongs to the vault (dictionary words
 	// and ignored-suggestion hashes). Mirrors shared/ipc.ts VaultSettings.harper;
 	// a first-class field for the same round-trip reason as Tasks above.
@@ -357,6 +361,15 @@ type TasksSettings struct {
 type TypstPreambleSettings struct {
 	// Folder names the directory whose notes are Typst preambles, matched at
 	// any depth. Empty means the default, `typst`.
+	Folder string `json:"folder,omitempty"`
+}
+
+// OneLineSettings mirrors shared/ipc.ts VaultSettings.oneLine. A new field here
+// also needs normalizeOneLineSettings, cloneSettings and UnmarshalJSON, or
+// GetSettings hands it back stripped.
+type OneLineSettings struct {
+	// Folder is where the journal's year notes are, a path inside the main
+	// notes area, wherever that is.
 	Folder string `json:"folder,omitempty"`
 }
 

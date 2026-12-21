@@ -518,6 +518,11 @@ func (s *Server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		// the clients hide the Template folder row rather than offer a choice
 		// the server forgets.
 		"supportsTemplateFolder": true,
+		// vault.json's `oneLine.folder`, the one line a day journal's folder
+		// and so its name, survives the /vault/settings round-trip and follows
+		// a folder rename. Absent on a server that drops it, where the clients
+		// keep the journal under its first name.
+		"supportsOneLineFolder": true,
 		// Listings mark a note or asset that is a link (`symlink`). Absent on a
 		// server that lists them unmarked, where a client showing only part of
 		// a vault cannot tell a linked file from a real one, and so cannot
