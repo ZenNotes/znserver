@@ -72,4 +72,20 @@ func TestOneLineFolderOverHTTP(t *testing.T) {
 	if got := string(send("GET", "/api/vault/settings", nil)["oneLine"]); got != `{"folder":"Journal"}` {
 		t.Errorf("after the rename GET answered oneLine %s", got)
 	}
+
+	// A client that does not know the key leaves it out, and the name stays. One
+	// that does says so when the journal goes back to its default name.
+	folder := func(settings map[string]json.RawMessage) string { return string(settings["oneLine"]) }
+	for _, tc := range []struct{ sent, want string }{{"", `{"folder":"Journal"}`}, {`{}`, ""}, {"", ""}, {`{"folder":"Diary"}`, `{"folder":"Diary"}`}, {`null`, ""}} {
+		delete(next, "oneLine")
+		if tc.sent != "" {
+			next["oneLine"] = json.RawMessage(tc.sent)
+		}
+		if got := folder(send("POST", "/api/vault/settings", next)); got != tc.want {
+			t.Errorf("POST with oneLine %q answered %q, want %q", tc.sent, got, tc.want)
+		}
+		if got := folder(send("GET", "/api/vault/settings", nil)); got != tc.want {
+			t.Errorf("after oneLine %q GET answered %q, want %q", tc.sent, got, tc.want)
+		}
+	}
 }

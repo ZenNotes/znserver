@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1026,6 +1027,18 @@ func (v *Vault) invalidateSettingsCache() {
 func (v *Vault) SetSettings(next VaultSettings) (VaultSettings, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.setSettingsLocked(next)
+}
+
+// SetSettingsKeepingOneLine is SetSettings for a client that does not know the
+// `oneLine` key: leaving it out says nothing about the journal's name.
+func (v *Vault) SetSettingsKeepingOneLine(next VaultSettings) (VaultSettings, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	// A vault.json that cannot be read has no name to keep, and is replaced.
+	if stored, err := v.GetSettings(); err == nil {
+		next.OneLine = stored.OneLine
+	}
 	return v.setSettingsLocked(next)
 }
 
@@ -2081,6 +2094,11 @@ func (v *Vault) CreateNote(folder NoteFolder, title, subpath string) (NoteMeta, 
 		if err != nil {
 			return NoteMeta{}, err
 		}
+		if folder == FolderInbox {
+			if err := v.refuseOwnFolder(dir, sub); err != nil {
+				return NoteMeta{}, err
+			}
+		}
 		dir = sub
 	}
 	if err := os.MkdirAll(dir, v.dirMode); err != nil {
@@ -2102,6 +2120,40 @@ func (v *Vault) CreateNote(folder NoteFolder, title, subpath string) (NoteMeta, 
 	v.syncTouched(abs)
 	v.invalidateTextSearchCache()
 	return v.readMeta(folder, abs)
+}
+
+// refuseOwnFolder refuses a destination in the main notes area that, with that
+// area at the vault root, is in a folder its listing hides: the note would go
+// straight to the trash, or nowhere to be seen. Letter case is ignored unless
+// the user has a folder spelled that way, which the listing shows as theirs.
+func (v *Vault) refuseOwnFolder(area, dir string) error {
+	if filepath.Clean(area) != filepath.Clean(v.root) {
+		return nil
+	}
+	rel, err := filepath.Rel(area, dir)
+	if err != nil {
+		return err
+	}
+	settings, err := v.GetSettings()
+	if err != nil {
+		return err
+	}
+	top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+	hidden := hiddenPrimaryRootNames(settings)
+	taken := shouldHidePrimaryRootName(top, hidden)
+	for name := range hidden {
+		taken = taken || strings.EqualFold(name, top) && !v.hasRootFolder(top)
+	}
+	if !taken {
+		return nil
+	}
+	return fmt.Errorf("%s %w", top, ErrOwnFolder)
+}
+
+// hasRootFolder reports a folder at the vault root spelled exactly like name.
+func (v *Vault) hasRootFolder(name string) bool {
+	entries, err := os.ReadDir(v.root)
+	return err == nil && slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name && e.IsDir() })
 }
 
 // CreateExcalidraw writes a new empty `.excalidraw` drawing under folder/subpath

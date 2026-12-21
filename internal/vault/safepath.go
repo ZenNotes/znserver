@@ -13,6 +13,9 @@ var ErrPathEscape = errors.New("path escapes vault root")
 // link. See SafeDestination.
 var ErrThroughSymlink = errors.New("path goes through a symbolic link")
 
+// ErrOwnFolder follows the name of a folder that is not for the user's notes.
+var ErrOwnFolder = errors.New("is one of ZenNotes' own folders. Pick another name.")
+
 // ErrIsDirectory is returned when a caller asks to read a directory as a file,
 // which a client does by accident whenever it treats a `.base` database folder
 // as a note. It is classified here, from a stat the read already performs,

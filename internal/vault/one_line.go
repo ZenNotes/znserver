@@ -61,11 +61,22 @@ func rewriteOneLineForRename(oneLine *OneLineSettings, area NoteFolder, oldSub, 
 	if area != FolderInbox || oldSub == "" || newSub == "" {
 		return oneLine
 	}
-	if folder != oldSub && !strings.HasPrefix(folder, oldSub+"/") {
+	// Without case, as the clients find the folder, and by code point: a letter
+	// and its other case need not take as many bytes.
+	runes, old := []rune(folder), []rune(oldSub)
+	if len(runes) < len(old) || jsLower(string(runes[:len(old)])) != jsLower(oldSub) {
 		return oneLine
 	}
-	return oneLineSettings(newSub + folder[len(oldSub):])
+	rest := string(runes[len(old):])
+	if rest != "" && rest[0] != '/' {
+		return oneLine
+	}
+	return oneLineSettings(newSub + rest)
 }
+
+// jsLower is JavaScript's toLowerCase, which keeps the dot of a capital İ: a
+// disk that ignores case tells İx from ix as well.
+func jsLower(s string) string { return strings.ToLower(strings.ReplaceAll(s, "İ", "i\u0307")) }
 
 // UnmarshalJSON reads `oneLine` leniently and with exact keys, for the reasons
 // TemplateFolderSettings does.

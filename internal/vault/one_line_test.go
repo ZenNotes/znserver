@@ -2,6 +2,7 @@ package vault
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,11 +29,16 @@ func TestSharedOneLineContract(t *testing.T) {
 			To       string     `json:"to"`
 			Expected *string    `json:"expected"`
 		} `json:"rename"`
+		Taken []struct {
+			Folder   string          `json:"folder"`
+			Settings json.RawMessage `json:"settings"`
+			Expected bool            `json:"expected"`
+		} `json:"taken"`
 	}
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if fixture.SchemaVersion != 1 || len(fixture.Folders) == 0 || len(fixture.Rename) == 0 {
+	if fixture.SchemaVersion != 1 || len(fixture.Folders) == 0 || len(fixture.Rename) == 0 || len(fixture.Taken) == 0 {
 		t.Fatal("unsupported or empty one-line contract fixture")
 	}
 	if fixture.DefaultFolder != defaultOneLineFolder {
@@ -57,6 +63,42 @@ func TestSharedOneLineContract(t *testing.T) {
 			current = &OneLineSettings{Folder: *tc.Folder}
 		}
 		check(tc.ID, rewriteOneLineForRename(current, tc.Area, tc.From, tc.To), tc.Expected)
+	}
+	// A name the clients take for another folder gets no year note here.
+	for _, tc := range fixture.Taken {
+		v := newTemplateFolderVault(t, string(tc.Settings), nil)
+		if _, err := v.CreateNote(FolderInbox, "2026", tc.Folder); errors.Is(err, ErrOwnFolder) != tc.Expected {
+			t.Errorf("a note in %s with %s: %v", tc.Folder, tc.Settings, err)
+		}
+	}
+}
+
+// With the notes at the vault root, another folder's name is that folder. A
+// folder of the user's own that only looks like one keeps taking notes.
+func TestCreateNoteInAnotherFolder(t *testing.T) {
+	v := newTemplateFolderVault(t, `{"primaryNotesLocation":"root"}`, map[string]string{
+		"trash/Old.md": "x\n", "Assets/Mine.md": "x\n", "comments/Mine.md": "x\n", "inbox/Mine.md": "x\n",
+	})
+	for _, sub := range []string{"trash", "TRASH", "/Trash/Deep", "./archive", "quick", "assets", "_assets", ".zennotes"} {
+		if meta, err := v.CreateNote(FolderInbox, "New", sub); !errors.Is(err, ErrOwnFolder) {
+			t.Errorf("%s: %+v, %v", sub, meta.Path, err)
+		}
+	}
+	for _, sub := range []string{"", "Assets", "comments", "inbox", "Work/trash"} {
+		if _, err := v.CreateNote(FolderInbox, "New", sub); err != nil {
+			t.Errorf("%q: %v", sub, err)
+		}
+	}
+	if _, err := v.CreateNote(FolderArchive, "New", "trash"); err != nil {
+		t.Errorf("archive/trash: %v", err)
+	}
+}
+
+// A letter and its other case need not take as many bytes.
+func TestRewriteOneLineForRenameWithoutCase(t *testing.T) {
+	got := rewriteOneLineForRename(&OneLineSettings{Folder: "K\u212a/Diary"}, FolderInbox, "kk", "New")
+	if got == nil || got.Folder != "New/Diary" {
+		t.Errorf("got %+v", got)
 	}
 }
 

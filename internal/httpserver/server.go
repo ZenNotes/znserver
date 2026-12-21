@@ -350,7 +350,7 @@ func writeError(w http.ResponseWriter, err error) {
 		http.Error(w, statusErr.Error(), statusErr.code)
 		return
 	}
-	if errors.Is(err, vault.ErrPathEscape) || errors.Is(err, vault.ErrThroughSymlink) {
+	if errors.Is(err, vault.ErrPathEscape) || errors.Is(err, vault.ErrThroughSymlink) || errors.Is(err, vault.ErrOwnFolder) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -569,12 +569,25 @@ func (s *Server) vaultSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) setVaultSettings(w http.ResponseWriter, r *http.Request) {
+	var body json.RawMessage
 	var req vault.VaultSettings
-	if err := readJSON(r, &req); err != nil {
+	var sent struct {
+		OneLine json.RawMessage `json:"oneLine"`
+	}
+	err := readJSON(r, &body)
+	if err == nil {
+		err = json.Unmarshal(body, &req)
+	}
+	if err != nil {
 		writeBodyError(w, err)
 		return
 	}
-	settings, err := s.currentVault().SetSettings(req)
+	_ = json.Unmarshal(body, &sent)
+	save := s.currentVault().SetSettings
+	if sent.OneLine == nil {
+		save = s.currentVault().SetSettingsKeepingOneLine
+	}
+	settings, err := save(req)
 	if err != nil {
 		writeError(w, err)
 		return
