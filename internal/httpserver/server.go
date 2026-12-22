@@ -265,6 +265,7 @@ func (s *Server) registerProtectedRoutes(r chi.Router) {
 
 	r.Post("/folders/create", s.createFolder)
 	r.Post("/folders/rename", s.renameFolder)
+	r.Post("/folders/move", s.moveFolder)
 	r.Post("/folders/delete", s.deleteFolder)
 	r.Post("/folders/duplicate", s.duplicateFolder)
 
@@ -523,6 +524,10 @@ func (s *Server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		// a folder rename. Absent on a server that drops it, where the clients
 		// keep the journal under its first name.
 		"supportsOneLineFolder": true,
+		// POST /folders/move takes a whole folder between the notes area and
+		// the Archive (ZenNotes#1188). Absent on older servers, where the
+		// clients leave Move to Archive out of a folder's menu.
+		"supportsFolderMove": true,
 		// Listings mark a note or asset that is a link (`symlink`). Absent on a
 		// server that lists them unmarked, where a client showing only part of
 		// a vault cannot tell a linked file from a real one, and so cannot
@@ -1068,6 +1073,24 @@ func (s *Server) renameFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"subpath": out})
+}
+
+func (s *Server) moveFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Folder       vault.NoteFolder `json:"folder"`
+		Subpath      string           `json:"subpath"`
+		TargetFolder vault.NoteFolder `json:"targetFolder"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	steps, err := s.currentVault().MoveFolder(req.Folder, req.Subpath, req.TargetFolder)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"steps": steps})
 }
 
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) {
