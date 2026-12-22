@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/ZenNotes/tui v0.22.0 h1:n88YekMffi1bBL0gT9M9b7nsFV/gC5rpiScG50Yk3AQ=
-github.com/ZenNotes/tui v0.22.0/go.mod h1:UDqaljDU+K/Ie245Xnvlo972T18D/pe4fZHomsn7bV8=
+github.com/ZenNotes/tui v0.24.0 h1:zt4q08nQFKh52wlmqof0BRTvYxfnlNiE7gBiw79YT4A=
+github.com/ZenNotes/tui v0.24.0/go.mod h1:oQzMxKcmDfcHafl3qNX9ewkZY2fCS2S4MadliA2g6LM=
 github.com/coder/websocket v1.8.12 h1:5bUXkEPPIbewrnkU8LTCLVaxi4N4J8ahufH2vlo4NAo=
 github.com/coder/websocket v1.8.12/go.mod h1:LNVeNrXQZfe5qhS9ALED3uA+l5pPqvwXg3CKoDBB2gs=
 github.com/fsnotify/fsnotify v1.8.0 h1:dAwr6QBTBZIkG8roQaJjGof0pp0EeF+tNV7YBP3F/8M=
