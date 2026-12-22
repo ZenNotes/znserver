@@ -434,6 +434,10 @@ func cloneSettings(settings VaultSettings) VaultSettings {
 	if settings.OneLine != nil {
 		oneLine = &OneLineSettings{Folder: settings.OneLine.Folder}
 	}
+	var links *LinkSettings
+	if settings.Links != nil {
+		links = &LinkSettings{WikilinkOrder: settings.Links.WikilinkOrder}
+	}
 	var harper *HarperSettings
 	if settings.Harper != nil {
 		words := make([]string, len(settings.Harper.Words))
@@ -489,6 +493,7 @@ func cloneSettings(settings VaultSettings) VaultSettings {
 		TypstPreambles:    typstPreambles,
 		Templates:         templates,
 		OneLine:           oneLine,
+		Links:             links,
 		Harper:            harper,
 	}
 }
@@ -696,6 +701,7 @@ func normalizeVaultSettings(value VaultSettings, fallbackPrimary PrimaryNotesLoc
 		TypstPreambles:    normalizeTypstPreambleSettings(value.TypstPreambles),
 		Templates:         normalizeTemplateFolderSettings(value.Templates),
 		OneLine:           normalizeOneLineSettings(value.OneLine),
+		Links:             normalizeLinkSettings(value.Links),
 		Harper:            normalizeHarperSettings(value.Harper),
 	}
 }
@@ -1033,11 +1039,31 @@ func (v *Vault) SetSettings(next VaultSettings) (VaultSettings, error) {
 // SetSettingsKeepingOneLine is SetSettings for a client that does not know the
 // `oneLine` key: leaving it out says nothing about the journal's name.
 func (v *Vault) SetSettingsKeepingOneLine(next VaultSettings) (VaultSettings, error) {
+	return v.SetSettingsKeeping(next, KeptSettings{OneLine: true})
+}
+
+// KeptSettings names the vault.json keys a settings write left out. Each is
+// one whose default is stored as no key at all, so a client that knows it
+// always sends it (`{}` at the default), and one that leaves it out is an app
+// that does not know it: that says nothing about the setting, which is kept.
+type KeptSettings struct {
+	OneLine bool
+	Links   bool
+}
+
+// SetSettingsKeeping is SetSettings that keeps the stored value of every key
+// in keep rather than the one in next.
+func (v *Vault) SetSettingsKeeping(next VaultSettings, keep KeptSettings) (VaultSettings, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	// A vault.json that cannot be read has no name to keep, and is replaced.
+	// A vault.json that cannot be read has nothing to keep, and is replaced.
 	if stored, err := v.GetSettings(); err == nil {
-		next.OneLine = stored.OneLine
+		if keep.OneLine {
+			next.OneLine = stored.OneLine
+		}
+		if keep.Links {
+			next.Links = stored.Links
+		}
 	}
 	return v.setSettingsLocked(next)
 }
@@ -2269,14 +2295,20 @@ func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
 
 // rewriteInboundWikilinks rewrites every note that linked to the renamed note's
 // old name so it points to the new title. Only notes that actually link to it
-// are read and rewritten.
+// are read and rewritten. The index keeps the part of each link before its
+// pipe, which is the label in the `alias-target` order (ZenNotes#1189), so in
+// that order every note with links is read.
 func (v *Vault) rewriteInboundWikilinks(notesBefore []NoteMeta, oldPath, newTitle string) {
+	order := v.wikilinkOrder()
 	for _, n := range notesBefore {
 		if n.Path == oldPath || n.Folder == FolderTrash {
 			continue
 		}
-		linksToIt := false
+		linksToIt := order == wikilinkOrderAliasTarget && len(n.Wikilinks) > 0
 		for _, t := range n.Wikilinks {
+			if linksToIt {
+				break
+			}
 			target, _, _ := wikiSplitContent(t)
 			if r, ok := wikiResolveTarget(notesBefore, target); ok && r.Path == oldPath {
 				linksToIt = true
@@ -2290,7 +2322,7 @@ func (v *Vault) rewriteInboundWikilinks(notesBefore []NoteMeta, oldPath, newTitl
 		if err != nil {
 			continue
 		}
-		body, changed := rewriteWikilinksForRename(content.Body, notesBefore, oldPath, newTitle)
+		body, changed := rewriteWikilinksForRename(content.Body, notesBefore, oldPath, newTitle, order)
 		if changed > 0 {
 			_, _ = v.WriteNote(n.Path, body)
 		}

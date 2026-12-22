@@ -68,17 +68,17 @@ func TestRewriteAssetReferencesOnRename(t *testing.T) {
 			"![[assets/other.png]] [[Old Note]] [web](https://x/assets/old.png) ![](//cdn/assets/old.png)", 0},
 	}
 	for _, c := range cases {
-		got, n := rewriteAssetReferencesInBody(c.in, assets, note, "assets/old.png", "assets/new.png")
+		got, n := rewriteAssetReferencesInBody(c.in, assets, note, "assets/old.png", "assets/new.png", wikilinkOrderTargetAlias)
 		if got != c.want || n != c.changed {
 			t.Errorf("rewrite(%q) = %q (%d), want %q (%d)", c.in, got, n, c.want, c.changed)
 		}
 	}
 	got, n := rewriteAssetReferencesInBody("![](assets/old%20name.png) ![](<assets/old name.png>) ![[assets/old name.png]]",
-		assets, note, "assets/old name.png", "assets/new name.png")
+		assets, note, "assets/old name.png", "assets/new name.png", wikilinkOrderTargetAlias)
 	if want := "![](assets/new%20name.png) ![](<assets/new name.png>) ![[assets/new name.png]]"; got != want || n != 3 {
 		t.Errorf("spaced rename = %q (%d), want %q (3)", got, n, want)
 	}
-	if got, n := rewriteAssetReferencesInBody("![[assets/old.png]]", assets, note, "assets/old.png", "assets/old.png"); got != "![[assets/old.png]]" || n != 0 {
+	if got, n := rewriteAssetReferencesInBody("![[assets/old.png]]", assets, note, "assets/old.png", "assets/old.png", wikilinkOrderTargetAlias); got != "![[assets/old.png]]" || n != 0 {
 		t.Errorf("same-name rename changed the body: %q (%d)", got, n)
 	}
 }
@@ -106,28 +106,28 @@ func TestRewriteAssetReferencesOnMove(t *testing.T) {
 		{"![[old.png]]", "![[assets/dup.png]]", "assets/dup.png", 1},
 	}
 	for _, c := range cases {
-		got, n := rewriteAssetReferencesInBody(c.in, assets, note, "assets/old.png", c.newPath)
+		got, n := rewriteAssetReferencesInBody(c.in, assets, note, "assets/old.png", c.newPath, wikilinkOrderTargetAlias)
 		if got != c.want || n != c.changed {
 			t.Errorf("move rewrite(%q → %q) = %q (%d), want %q (%d)", c.in, c.newPath, got, n, c.want, c.changed)
 		}
 	}
 	// A note at the vault root writes the plain path either way.
-	if got, _ := rewriteAssetReferencesInBody("![](assets/old.png)", assets, "Root.md", "assets/old.png", "media/old.png"); got != "![](media/old.png)" {
+	if got, _ := rewriteAssetReferencesInBody("![](assets/old.png)", assets, "Root.md", "assets/old.png", "media/old.png", wikilinkOrderTargetAlias); got != "![](media/old.png)" {
 		t.Errorf("root-note move = %q", got)
 	}
 	// An asset that sat next to its note: hrefs go relative, wikilinks stay bare or go vault-root, never `..`.
 	local := []AssetMeta{{Path: "inbox/pic.png"}, {Path: "inbox/sub/chart.png"}, {Path: "assets/other.png"}}
-	if got, _ := rewriteAssetReferencesInBody("![[pic.png]] ![alt](pic.png) [[inbox/pic.png|the pic]] ![[assets/other.png]]", local, "inbox/Pics.md", "inbox/pic.png", "media/shots/pic.png"); got != "![[pic.png]] ![alt](../media/shots/pic.png) [[media/shots/pic.png|the pic]] ![[assets/other.png]]" {
+	if got, _ := rewriteAssetReferencesInBody("![[pic.png]] ![alt](pic.png) [[inbox/pic.png|the pic]] ![[assets/other.png]]", local, "inbox/Pics.md", "inbox/pic.png", "media/shots/pic.png", wikilinkOrderTargetAlias); got != "![[pic.png]] ![alt](../media/shots/pic.png) [[media/shots/pic.png|the pic]] ![[assets/other.png]]" {
 		t.Errorf("same-folder move = %q", got)
 	}
-	if got, _ := rewriteAssetReferencesInBody("![[sub/chart.png]] ![](sub/chart.png)", local, "inbox/Pics.md", "inbox/sub/chart.png", "media/chart.png"); got != "![[media/chart.png]] ![](../media/chart.png)" {
+	if got, _ := rewriteAssetReferencesInBody("![[sub/chart.png]] ![](sub/chart.png)", local, "inbox/Pics.md", "inbox/sub/chart.png", "media/chart.png", wikilinkOrderTargetAlias); got != "![[media/chart.png]] ![](../media/chart.png)" {
 		t.Errorf("relative-folder move = %q", got)
 	}
-	if got, _ := rewriteAssetReferencesInBody("![[pic.png]]", local, "inbox/Pics.md", "inbox/pic.png", "assets/other.png"); got != "![[assets/other.png]]" {
+	if got, _ := rewriteAssetReferencesInBody("![[pic.png]]", local, "inbox/Pics.md", "inbox/pic.png", "assets/other.png", wikilinkOrderTargetAlias); got != "![[assets/other.png]]" {
 		t.Errorf("bare-collision move = %q", got)
 	}
 	got, n := rewriteAssetReferencesInBody("![](assets/old%20name.png) ![](<assets/old name.png>) `![[assets/old name.png]]`",
-		assets, note, "assets/old name.png", "media/new name.png")
+		assets, note, "assets/old name.png", "media/new name.png", wikilinkOrderTargetAlias)
 	if want := "![](media/new%20name.png) ![](<media/new name.png>) `![[assets/old name.png]]`"; got != want || n != 2 {
 		t.Errorf("encoded move = %q (%d), want %q (2)", got, n, want)
 	}

@@ -28,7 +28,7 @@ func TestRenameKeepsMarkdownLinksLinks(t *testing.T) {
 			if c.name == "an encoded link stays encoded" {
 				old = "assets/old name.png"
 			}
-			got, n := rewriteAssetReferencesInBody(c.in, assets, note, old, c.newPath)
+			got, n := rewriteAssetReferencesInBody(c.in, assets, note, old, c.newPath, wikilinkOrderTargetAlias)
 			if got != c.want || n != 1 {
 				t.Errorf("got %q (%d), want %q", got, n, c.want)
 			}

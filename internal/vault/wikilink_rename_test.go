@@ -12,7 +12,7 @@ func renameTestNotes() []NoteMeta {
 func TestRewriteWikilinksForRename(t *testing.T) {
 	notes := renameTestNotes()
 	rw := func(body string) (string, int) {
-		return rewriteWikilinksForRename(body, notes, "inbox/demo/Old Title.md", "New Title")
+		return rewriteWikilinksForRename(body, notes, "inbox/demo/Old Title.md", "New Title", wikilinkOrderTargetAlias)
 	}
 
 	cases := []struct {
@@ -53,10 +53,10 @@ func TestRewriteWikilinksAmbiguousTitle(t *testing.T) {
 	}
 	// [[Dup]] resolves to the first match (inbox/A.md). Renaming B must not
 	// touch it; renaming A must.
-	if _, changed := rewriteWikilinksForRename("[[Dup]]", dup, "inbox/B.md", "New"); changed != 0 {
+	if _, changed := rewriteWikilinksForRename("[[Dup]]", dup, "inbox/B.md", "New", wikilinkOrderTargetAlias); changed != 0 {
 		t.Fatalf("renaming B should not rewrite [[Dup]] (resolves to A), changed=%d", changed)
 	}
-	if got, _ := rewriteWikilinksForRename("[[Dup]]", dup, "inbox/A.md", "New"); got != "[[New]]" {
+	if got, _ := rewriteWikilinksForRename("[[Dup]]", dup, "inbox/A.md", "New", wikilinkOrderTargetAlias); got != "[[New]]" {
 		t.Fatalf("renaming A should rewrite [[Dup]] -> [[New]], got %q", got)
 	}
 }

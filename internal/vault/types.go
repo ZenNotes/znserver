@@ -329,6 +329,11 @@ type VaultSettings struct {
 	// first-class field for the same round-trip reason as Tasks above. Its JSON
 	// hook and normalizer live in one_line.go.
 	OneLine *OneLineSettings `json:"oneLine,omitempty"`
+	// Which side of an aliased [[a|b]] names the note (ZenNotes#1189).
+	// Mirrors shared/ipc.ts VaultSettings.links; a first-class field for the
+	// same round-trip reason as Tasks above. Its JSON hook and normalizer live
+	// in wikilink_order.go.
+	Links *LinkSettings `json:"links,omitempty"`
 	// Harper grammar-checker data that belongs to the vault (dictionary words
 	// and ignored-suggestion hashes). Mirrors shared/ipc.ts VaultSettings.harper;
 	// a first-class field for the same round-trip reason as Tasks above.
@@ -371,6 +376,15 @@ type OneLineSettings struct {
 	// Folder is where the journal's year notes are, a path inside the main
 	// notes area, wherever that is.
 	Folder string `json:"folder,omitempty"`
+}
+
+// LinkSettings mirrors shared/ipc.ts VaultSettings.links (ZenNotes#1189). A
+// new field here also needs normalizeLinkSettings, cloneSettings and
+// UnmarshalJSON, or GetSettings hands it back stripped.
+type LinkSettings struct {
+	// WikilinkOrder is `alias-target` for a vault whose [[label|note]] links
+	// name the note after the pipe. Empty means the default, `target-alias`.
+	WikilinkOrder string `json:"wikilinkOrder,omitempty"`
 }
 
 // TemplateFolderSettings mirrors shared/ipc.ts VaultSettings.templates

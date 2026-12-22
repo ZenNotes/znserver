@@ -524,6 +524,11 @@ func (s *Server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		// a folder rename. Absent on a server that drops it, where the clients
 		// keep the journal under its first name.
 		"supportsOneLineFolder": true,
+		// vault.json's `links.wikilinkOrder` (ZenNotes#1189), which side of an
+		// aliased [[a|b]] names the note, survives the /vault/settings round
+		// trip, and a note or file rename rewrites that side of each link.
+		// Absent on a server that drops it, where the clients hide the setting.
+		"supportsWikilinkOrder": true,
 		// POST /folders/move takes a whole folder between the notes area and
 		// the Archive (ZenNotes#1188). Absent on older servers, where the
 		// clients leave Move to Archive out of a folder's menu.
@@ -578,6 +583,7 @@ func (s *Server) setVaultSettings(w http.ResponseWriter, r *http.Request) {
 	var req vault.VaultSettings
 	var sent struct {
 		OneLine json.RawMessage `json:"oneLine"`
+		Links   json.RawMessage `json:"links"`
 	}
 	err := readJSON(r, &body)
 	if err == nil {
@@ -588,11 +594,12 @@ func (s *Server) setVaultSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.Unmarshal(body, &sent)
-	save := s.currentVault().SetSettings
-	if sent.OneLine == nil {
-		save = s.currentVault().SetSettingsKeepingOneLine
-	}
-	settings, err := save(req)
+	// A key whose default is no key at all is kept as stored when the client
+	// left it out: that client is an app that does not know it.
+	settings, err := s.currentVault().SetSettingsKeeping(req, vault.KeptSettings{
+		OneLine: sent.OneLine == nil,
+		Links:   sent.Links == nil,
+	})
 	if err != nil {
 		writeError(w, err)
 		return
