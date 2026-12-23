@@ -211,7 +211,9 @@ func wikiMarkInlineCode(mask []bool, line string, offset int) {
 // whose target resolves to the note at oldPath, pointing it at newTitle. Aliases,
 // #heading / ^block anchors, and embeds are preserved; code is skipped. notes
 // must reflect the pre-rename vault so links resolve to what they currently target.
-func rewriteWikilinksForRename(body string, notes []NoteMeta, oldPath, newTitle string) (string, int) {
+// order is the vault's wikilink order (ZenNotes#1189): only the side of an
+// aliased link that names the note is resolved and rewritten.
+func rewriteWikilinksForRename(body string, notes []NoteMeta, oldPath, newTitle, order string) (string, int) {
 	matches := wikilinkRewriteRe.FindAllStringSubmatchIndex(body, -1)
 	if len(matches) == 0 {
 		return body, 0
@@ -227,7 +229,10 @@ func rewriteWikilinksForRename(body string, notes []NoteMeta, oldPath, newTitle 
 		}
 		embed := body[m[2]:m[3]]
 		content := body[m[4]:m[5]]
-		target, anchor, alias := wikiSplitContent(content)
+		from, to := wikilinkTargetSpan(content, order, embed == "!")
+		head, tail := content[:from], content[to:]
+		target, anchor, alias := wikiSplitContent(content[from:to])
+		alias += tail
 		if n, ok := wikiResolveTarget(notes, target); !ok || n.Path != oldPath {
 			continue
 		}
@@ -236,7 +241,7 @@ func rewriteWikilinksForRename(body string, notes []NoteMeta, oldPath, newTitle 
 			continue
 		}
 		sb.WriteString(body[last:start])
-		sb.WriteString(embed + "[[" + newTarget + anchor + alias + "]]")
+		sb.WriteString(embed + "[[" + head + newTarget + anchor + alias + "]]")
 		last = end
 		changed++
 	}

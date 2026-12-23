@@ -82,7 +82,7 @@ func TestRewriteAssetReferencesKeepsAnEscapedPipe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, n := rewriteAssetReferencesInBody(tc.in, assets, "notes/n.md", "assets/pic.png", tc.newPath)
+			got, n := rewriteAssetReferencesInBody(tc.in, assets, "notes/n.md", "assets/pic.png", tc.newPath, wikilinkOrderTargetAlias)
 			if got != tc.want || n != tc.changed {
 				t.Fatalf("rewrote %d, got %s, want %d, %s", n, got, tc.changed, tc.want)
 			}
@@ -140,7 +140,7 @@ func TestRenameNoteRewritesAnEscapedPipeInATable(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, n := rewriteWikilinksForRename(tc.in, notes, "inbox/demo/Old Title.md", "New Title")
+			got, n := rewriteWikilinksForRename(tc.in, notes, "inbox/demo/Old Title.md", "New Title", wikilinkOrderTargetAlias)
 			if got != tc.want || n != tc.changed {
 				t.Fatalf("rewrote %d, got %s, want %d, %s", n, got, tc.changed, tc.want)
 			}

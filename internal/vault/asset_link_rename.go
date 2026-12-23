@@ -268,8 +268,9 @@ func assetRetarget(reference string, resolution assetReferenceResolution, noteDi
 // changes the name, a move the directory). assets must be the pre-change
 // listing so references resolve to the asset under the path they currently
 // use; notePath is the note holding body, since a markdown href resolves
-// relative to it. Code is skipped.
-func rewriteAssetReferencesInBody(body string, assets []AssetMeta, notePath, oldPath, newPath string) (string, int) {
+// relative to it. Code is skipped. order is the vault's wikilink order
+// (ZenNotes#1189): in `alias-target` a link to a file is [[label|file]].
+func rewriteAssetReferencesInBody(body string, assets []AssetMeta, notePath, oldPath, newPath, order string) (string, int) {
 	if newPath == "" || oldPath == newPath {
 		return body, 0
 	}
@@ -315,15 +316,13 @@ func rewriteAssetReferencesInBody(body string, assets []AssetMeta, notePath, old
 		}
 		embed := body[m[2]:m[3]]
 		content := body[m[4]:m[5]]
-		target, rest := content, ""
-		if p := wikiAliasStart(content); p >= 0 {
-			target, rest = content[:p], content[p:]
-		}
+		from, to := wikilinkTargetSpan(content, order, embed == "!")
+		head, target, rest := content[:from], content[from:to], content[to:]
 		r, ok := resolveOld(target)
 		if !ok {
 			continue
 		}
-		next := embed + "[[" + assetRetarget(target, r, noteDir, newPath, bareStillUnique, true) + rest + "]]"
+		next := embed + "[[" + head + assetRetarget(target, r, noteDir, newPath, bareStillUnique, true) + rest + "]]"
 		if next == body[m[0]:m[1]] {
 			continue // a bare name that still resolves reads exactly as before
 		}
@@ -372,11 +371,14 @@ func rewriteAssetReferencesInBody(body string, assets []AssetMeta, notePath, old
 // HasAttachments (embeds and file links), plus any whose plain wikilinks name
 // a file that resolves to the asset.
 func (v *Vault) rewriteAssetReferences(notesBefore []NoteMeta, assetsBefore []AssetMeta, oldRel, newRel string) {
+	order := v.wikilinkOrder()
 	for _, n := range notesBefore {
 		if n.Folder == FolderTrash {
 			continue
 		}
-		candidate := n.HasAttachments
+		// In the `alias-target` order the index's wikilinks are the labels of
+		// [[label|file]] links (ZenNotes#1189), so a note with any link is read.
+		candidate := n.HasAttachments || (order == wikilinkOrderAliasTarget && len(n.Wikilinks) > 0)
 		if !candidate {
 			for _, t := range n.Wikilinks {
 				if localAssetTargetKind(t) == "" {
@@ -395,7 +397,7 @@ func (v *Vault) rewriteAssetReferences(notesBefore []NoteMeta, assetsBefore []As
 		if err != nil {
 			continue
 		}
-		body, changed := rewriteAssetReferencesInBody(content.Body, assetsBefore, n.Path, oldRel, newRel)
+		body, changed := rewriteAssetReferencesInBody(content.Body, assetsBefore, n.Path, oldRel, newRel, order)
 		if changed > 0 {
 			_, _ = v.WriteNote(n.Path, body)
 		}
