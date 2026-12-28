@@ -2194,26 +2194,46 @@ func (v *Vault) CreateExcalidraw(folder NoteFolder, title, subpath string) (Note
 	return v.readMeta(folder, abs)
 }
 
+// ErrNoteNameTaken refuses a scoped rename that would not end at the path the
+// client checked: another file has the name, or this server spells it differently.
+var ErrNoteNameTaken = errors.New("a note cannot take that name here")
+
+// RenameScope limits a rename for a client that sees only part of the vault
+// (ZenNotes/znserver#123). The client knows what it may see; the server does not.
+type RenameScope struct {
+	// Path is where the note must end up. A rename that would land anywhere else, a
+	// numbered name included, is refused with nothing changed.
+	Path string
+	// RewriteLinksIn are the only notes whose links may follow the new name. None
+	// means no note is written to, never every note.
+	RewriteLinksIn []string
+}
+
 func (v *Vault) RenameNote(rel, nextTitle string) (NoteMeta, error) {
+	return v.RenameNoteWithin(rel, nextTitle, nil)
+}
+
+// RenameNoteWithin is RenameNote held to a scope; nil is the whole vault.
+func (v *Vault) RenameNoteWithin(rel, nextTitle string, scope *RenameScope) (NoteMeta, error) {
 	// Snapshot the vault before the rename (ListNotes takes its own read lock)
 	// so inbound [[wikilinks]] still resolve to this note under its current name.
 	notesBefore, err := v.ListNotes()
 	if err != nil {
 		return NoteMeta{}, err
 	}
-	meta, err := v.renameNoteFile(rel, nextTitle)
+	meta, err := v.renameNoteFile(rel, nextTitle, scope)
 	if err != nil {
 		return NoteMeta{}, err
 	}
 	if meta.Path != rel {
 		// ReadNote / WriteNote take their own locks, so this runs after the
 		// rename's write lock has been released.
-		v.rewriteInboundWikilinks(notesBefore, rel, meta.Title)
+		v.rewriteInboundWikilinks(notesBefore, rel, meta.Title, scope)
 	}
 	return meta, nil
 }
 
-func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
+func (v *Vault) renameNoteFile(rel, nextTitle string, scope *RenameScope) (NoteMeta, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	abs, err := SafeJoin(v.root, rel)
@@ -2244,6 +2264,9 @@ func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
 	if err != nil {
 		return NoteMeta{}, err
 	}
+	if scope != nil && filepath.ToSlash(nextRel) != scope.Path {
+		return NoteMeta{}, ErrNoteNameTaken
+	}
 	oldComments, err := v.commentsPath(rel)
 	if err != nil {
 		return NoteMeta{}, err
@@ -2269,10 +2292,20 @@ func (v *Vault) renameNoteFile(rel, nextTitle string) (NoteMeta, error) {
 
 // rewriteInboundWikilinks rewrites every note that linked to the renamed note's
 // old name so it points to the new title. Only notes that actually link to it
-// are read and rewritten.
-func (v *Vault) rewriteInboundWikilinks(notesBefore []NoteMeta, oldPath, newTitle string) {
+// are read and rewritten, and under a scope only the notes it names.
+func (v *Vault) rewriteInboundWikilinks(notesBefore []NoteMeta, oldPath, newTitle string, scope *RenameScope) {
+	var within map[string]bool
+	if scope != nil {
+		within = make(map[string]bool, len(scope.RewriteLinksIn))
+		for _, p := range scope.RewriteLinksIn {
+			within[p] = true
+		}
+	}
 	for _, n := range notesBefore {
 		if n.Path == oldPath || n.Folder == FolderTrash {
+			continue
+		}
+		if scope != nil && !within[n.Path] {
 			continue
 		}
 		linksToIt := false
