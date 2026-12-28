@@ -568,6 +568,9 @@ how much of the vault can make that trip.
   check each value against its field's type as the app does, and keep record pages in step,
   so an assistant never edits `data.csv` or `schema.json` itself. A database whose folder is
   outside a credential's paths does not exist for it.
+- **Renames stay inside the paths.** When an assistant restricted to certain paths renames a
+  note, links follow the new name only in the notes it can see. A link in a hidden note is left
+  as it is and stops resolving. `zn mcp` against this server does the same from zn 0.25.0.
 - **Each request stands alone.** `/mcp` issues no session IDs and answers `GET` with 405.
 - **Limits.** At most 32 requests are open at once, or 16 with a memory limit up to 2 GiB and 8
   up to 800 MiB, shared equally between credentials. A request waits 2 seconds for a place before
@@ -596,9 +599,8 @@ how much of the vault can make that trip.
 
 **Not in this version:**
 
-- An assistant restricted to certain paths is not offered note renames, or attachment reads,
-  renames, moves or copies. Renames are out because the server rewrites links in every note,
-  including ones the assistant cannot see. This is the same as `zn mcp` against a server.
+- An assistant restricted to certain paths is not offered attachment reads, renames, moves or
+  copies. This is the same as `zn mcp` against a server.
 - Such an assistant can read and edit a database's record pages, but cannot rename, move, copy,
   archive, trash or delete them, and it cannot list, rename or delete the database as a folder.
   The database's schema names its pages, and the assistant may not see all that uses them.
