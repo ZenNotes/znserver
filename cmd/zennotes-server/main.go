@@ -22,8 +22,14 @@ import (
 )
 
 func main() {
-	if len(os.Args) >= 2 && os.Args[1] == "healthcheck" {
-		os.Exit(runHealthcheck())
+	if len(os.Args) >= 2 {
+		if os.Args[1] == "healthcheck" {
+			os.Exit(runHealthcheck())
+		}
+		if text := infoText(os.Args[1]); text != "" {
+			fmt.Print(text)
+			return
+		}
 	}
 
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
