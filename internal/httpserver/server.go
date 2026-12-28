@@ -359,7 +359,7 @@ func writeError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if errors.Is(err, vault.ErrWorkflowConflict) || errors.Is(err, vault.ErrNoteChanged) {
+	if errors.Is(err, vault.ErrWorkflowConflict) || errors.Is(err, vault.ErrNoteChanged) || errors.Is(err, vault.ErrNoteNameTaken) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
@@ -533,6 +533,11 @@ func (s *Server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		// a vault cannot tell a linked file from a real one, and so cannot
 		// trust a listed path to stay inside what it shows.
 		"supportsSymlinkMarks": true,
+		// POST /notes/rename takes a `scope`: the path the note must end at and the
+		// only notes whose links may follow (ZenNotes/znserver#123). Absent on older
+		// servers, which ignore the field and write into every note, so a client that
+		// shows only part of a vault must not rename there.
+		"supportsScopedNoteRename": true,
 		// A note read and a note write return the note's `sha256`, and a
 		// write that sends it back as `baseSha256` is refused with 409 when
 		// the note changed since (#1108). Absent on older servers, which
@@ -905,12 +910,22 @@ func (s *Server) renameNote(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path  string `json:"path"`
 		Title string `json:"title"`
+		// Scope is sent for a client that sees only part of the vault. Left out, links
+		// follow in every note and a taken name gets a number, as the apps expect.
+		Scope *struct {
+			Path           string   `json:"path"`
+			RewriteLinksIn []string `json:"rewriteLinksIn"`
+		} `json:"scope"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeBodyError(w, err)
 		return
 	}
-	meta, err := s.currentVault().RenameNote(req.Path, req.Title)
+	var scope *vault.RenameScope
+	if req.Scope != nil {
+		scope = &vault.RenameScope{Path: req.Scope.Path, RewriteLinksIn: req.Scope.RewriteLinksIn}
+	}
+	meta, err := s.currentVault().RenameNoteWithin(req.Path, req.Title, scope)
 	if err != nil {
 		writeError(w, err)
 		return
