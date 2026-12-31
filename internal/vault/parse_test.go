@@ -2,6 +2,7 @@ package vault
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -119,6 +120,20 @@ func TestExtractTagsIncludesFrontmatterTagList(t *testing.T) {
 }
 
 // #205: tags in non-Latin scripts (Cyrillic, CJK, …) must be recognized.
+// Bangla, Hindi, a word held together by a zero-width joiner, and a
+// decomposed é: a tag used to stop at the first sign that is not a letter.
+func TestTagsKeepCombiningMarks(t *testing.T) {
+	want := []string{"বাংলা", "काम", "র\u200d্যালি", "cafe\u0301"}
+	line := "#" + strings.Join(want, " #")
+	if got := ExtractTags(line + "\n"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("tags = %q, want %q", got, want)
+	}
+	tasks := ParseTasks("inbox/a.md", "a", FolderInbox, "- [ ] plan "+line+"\n")
+	if len(tasks) != 1 || !reflect.DeepEqual(tasks[0].Tags, want) {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+}
+
 func TestExtractTagsUnicode(t *testing.T) {
 	body := "Заметки: #тест #ошибка/баг и 笔记 #标签 plus #ascii-1 done"
 	got := ExtractTags(body)
