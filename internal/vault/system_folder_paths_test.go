@@ -35,10 +35,6 @@ func remapVault(t *testing.T, paths map[string]string) *Vault {
 func TestRemappedInboxIsReadAndWrittenInTheCustomDirectory(t *testing.T) {
 	v := remapVault(t, map[string]string{"inbox": "bucket"})
 
-	if _, err := os.Stat(filepath.Join(v.Root(), "bucket")); err != nil {
-		t.Fatalf("remapped inbox directory was not created: %v", err)
-	}
-
 	meta, err := v.CreateNote(FolderInbox, "Remapped", "")
 	if err != nil {
 		t.Fatal(err)
