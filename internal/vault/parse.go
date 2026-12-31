@@ -57,10 +57,15 @@ func ExtractAssetEmbeds(body string) []string {
 // and without this the target of `[[C\|d]]` reads as `C\`. A file named `C\.md`
 // made elsewhere is not what such a link reaches.
 
+// wordMarks are the characters inside a word that are not letters: vowel signs
+// and other combining marks, and the two zero-width joiners. Without them
+// `#काम` reads as `#क`. The app writes them `\p{M}\p{Join_C}` (@shared/tag-scan).
+const wordMarks = `\p{M}\x{200C}\x{200D}`
+
 var (
 	fenceLineRe   = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})(.*)$")
 	inlineCodeRe  = regexp.MustCompile("`[^`\n]*`")
-	tagRe         = regexp.MustCompile(`(?:^|\s)#(\p{L}[\p{L}\d_/-]*)`)
+	tagRe         = regexp.MustCompile(`(?:^|\s)#(\p{L}[\p{L}` + wordMarks + `\d_/-]*)`)
 	wikilinkRe    = regexp.MustCompile(`(!?)\[\[([^\]|]+?)(?:\\?\|[^\]]+)?\]\]`)
 	linkRe        = regexp.MustCompile(`(!?)\[[^\]]*\]\((<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)`)
 	embedRe       = regexp.MustCompile(`!\[\[([^\]|]+?)(?:\\?\|[^\]]+)?\]\]`)
@@ -310,7 +315,7 @@ var (
 	inlinePriority  = regexp.MustCompile(`(?i)(?:^|\s)!(high|med|medium|low|h|m|l)\b`)
 	inlineWaitingRe = regexp.MustCompile(`(?i)(?:^|\s)@waiting\b`)
 	inlineFieldRe   = regexp.MustCompile(`(?i)(?:^|\s)@([a-z][a-z0-9_-]*):([\p{L}\d][\p{L}\d/_-]*)`)
-	inlineTagRe     = regexp.MustCompile(`(?:^|\s)#([\p{L}\d][\p{L}\d/_\-]*)`)
+	inlineTagRe     = regexp.MustCompile(`(?:^|\s)#([\p{L}\d][\p{L}` + wordMarks + `\d/_\-]*)`)
 	isoDateRe       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
