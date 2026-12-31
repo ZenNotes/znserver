@@ -66,7 +66,7 @@ docker run -d --name zennotes \
   -v "$HOME/ZenNotes/auth-token:/run/secrets/zennotes_auth_token:ro" \
   -e ZENNOTES_AUTH_TOKEN_FILE=/run/secrets/zennotes_auth_token \
   -e ZENNOTES_PERSIST_SESSIONS=1 \
-  adibhanna/zennotes:2.69
+  adibhanna/zennotes:2.104
 ```
 
 Then open <http://localhost:7878> and paste the token from
@@ -90,7 +90,7 @@ Why these flags:
 ```yaml
 services:
   zennotes:
-    image: adibhanna/zennotes:2.69
+    image: adibhanna/zennotes:2.104
     restart: unless-stopped
     user: "1000:1000"            # your uid:gid, see `id -u` / `id -g`
     ports:
@@ -483,7 +483,7 @@ server, so there is no second program to install or version to match.
 ```yaml
 services:
   zennotes:
-    image: adibhanna/zennotes:2.84
+    image: adibhanna/zennotes:2.104
     environment:
       - ZENNOTES_AUTH_TOKEN=${ZENNOTES_AUTH_TOKEN:?}
       - ZENNOTES_VAULT_PATH=/workspace
