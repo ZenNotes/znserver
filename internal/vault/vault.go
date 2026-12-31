@@ -1063,12 +1063,6 @@ func (v *Vault) setSettingsLocked(next VaultSettings) (VaultSettings, error) {
 	// The next read re-parses rather than trusting a same-tick mtime.
 	v.invalidateSettingsCache()
 	v.syncTouched(v.settingsPath())
-	if normalized.PrimaryNotesLocation == PrimaryNotesInbox {
-		inbox := filepath.Join(v.root, resolveFolderPath(FolderInbox, normalized.SystemFolderPaths))
-		if err := os.MkdirAll(inbox, v.dirMode); err != nil {
-			return VaultSettings{}, err
-		}
-	}
 	v.invalidateTextSearchCache()
 	if resolveTypstPreambleFolder(normalized) != previousPreambleFolder {
 		v.invalidateNoteMetaCache()
@@ -1102,36 +1096,42 @@ func (v *Vault) folderRoot(folder NoteFolder) (string, error) {
 	return filepath.Join(v.root, p), nil
 }
 
-// EnsureLayout creates the four top-level folders and seeds a welcome
-// note if the vault is empty. Matches src/main/vault.ts ensureVaultLayout.
+// openedBefore reports whether this folder has been a vault already:
+// `.zennotes` holds more than a vault.json someone put there by hand.
+func (v *Vault) openedBefore() bool {
+	entries, err := os.ReadDir(filepath.Join(v.root, internalVaultDir))
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, ".") && name != vaultSettingsFile {
+			return true
+		}
+	}
+	return false
+}
+
+// EnsureLayout seeds a welcome note in a brand new vault, a folder with nothing
+// in it. A git repository with no files yet is somebody's project, and a vault
+// whose notes were all deleted does not want the note back. It creates no system
+// folder: the first note that goes into one makes it, and a missing folder lists
+// as empty. Matches src/main/vault.ts ensureVaultLayout. (zennotes#1204)
 func (v *Vault) EnsureLayout() error {
-	wasEmpty := v.vaultLooksEmpty()
-	settings, err := v.GetSettings()
+	if !v.vaultLooksEmpty() || v.openedBefore() {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(v.root, ".git")); err == nil {
+		return nil
+	}
+	welcomeDir, err := v.primaryNotesRoot()
 	if err != nil {
 		return err
 	}
-	for _, f := range AllFolders {
-		if f == FolderInbox && settings.PrimaryNotesLocation == PrimaryNotesRoot {
-			continue
-		}
-		p := resolveFolderPath(f, settings.SystemFolderPaths)
-		if err := os.MkdirAll(filepath.Join(v.root, p), v.dirMode); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(welcomeDir, v.dirMode); err != nil {
+		return err
 	}
-	if wasEmpty {
-		welcomeDir, err := v.primaryNotesRoot()
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(welcomeDir, v.dirMode); err != nil {
-			return err
-		}
-		welcome := filepath.Join(welcomeDir, "Welcome.md")
-		if _, err := os.Stat(welcome); errors.Is(err, os.ErrNotExist) {
-			_ = os.WriteFile(welcome, []byte(welcomeNote), v.fileMode)
-		}
-	}
+	_ = os.WriteFile(filepath.Join(welcomeDir, "Welcome.md"), []byte(welcomeNote), v.fileMode)
 	return nil
 }
 

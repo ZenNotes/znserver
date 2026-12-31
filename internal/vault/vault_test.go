@@ -35,8 +35,8 @@ func TestVaultDefaultModesAreTight(t *testing.T) {
 		t.Fatalf("note perm = %o, want 0600", perm)
 	}
 
-	// Note files live under inbox/, but the directory was created during
-	// EnsureLayout. Inspect the inbox dir to verify dirMode applied.
+	// The Welcome note made inbox/ when the vault opened. Inspect it to verify
+	// dirMode applied.
 	dirInfo, err := os.Stat(filepath.Join(v.Root(), "inbox"))
 	if err != nil {
 		t.Fatal(err)
