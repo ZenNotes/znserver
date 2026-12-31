@@ -66,7 +66,7 @@ docker run -d --name zennotes \
   -v "$HOME/ZenNotes/auth-token:/run/secrets/zennotes_auth_token:ro" \
   -e ZENNOTES_AUTH_TOKEN_FILE=/run/secrets/zennotes_auth_token \
   -e ZENNOTES_PERSIST_SESSIONS=1 \
-  adibhanna/zennotes:2.69
+  adibhanna/zennotes:2.104
 ```
 
 Then open <http://localhost:7878> and paste the token from
@@ -90,7 +90,7 @@ Why these flags:
 ```yaml
 services:
   zennotes:
-    image: adibhanna/zennotes:2.69
+    image: adibhanna/zennotes:2.104
     restart: unless-stopped
     user: "1000:1000"            # your uid:gid, see `id -u` / `id -g`
     ports:
@@ -143,8 +143,8 @@ later, and after 30 seconds on older versions. To opt out, set
 
 | Tag | Meaning |
 | --- | --- |
-| `2.103.0` | Exact release. Pin this in production. |
-| `2.103` | Latest patch of that minor. |
+| `2.104.0` | Exact release. Pin this in production. |
+| `2.104` | Latest patch of that minor. |
 | `latest` | Latest release. |
 
 ### Build the image yourself
@@ -175,7 +175,7 @@ binaries plus a `SHA256SUMS` file:
 **Linux**
 
 ```sh
-VERSION=2.103.0
+VERSION=2.104.0
 ARCH=amd64   # or arm64
 BASE="https://github.com/ZenNotes/znserver/releases/download/v${VERSION}"
 
@@ -190,7 +190,7 @@ sudo install -m 0755 "zennotes-server-linux-${ARCH}" /usr/local/bin/zennotes-ser
 **macOS**
 
 ```sh
-VERSION=2.103.0
+VERSION=2.104.0
 ARCH=arm64   # or amd64 on Intel Macs
 BASE="https://github.com/ZenNotes/znserver/releases/download/v${VERSION}"
 
@@ -209,7 +209,7 @@ flag with `xattr -d com.apple.quarantine <file>`.
 **Windows** (PowerShell)
 
 ```powershell
-$Version = "2.103.0"
+$Version = "2.104.0"
 $Base = "https://github.com/ZenNotes/znserver/releases/download/v$Version"
 Invoke-WebRequest "$Base/zennotes-server-windows-amd64.exe" -OutFile zennotes-server.exe
 Invoke-WebRequest "$Base/SHA256SUMS" -OutFile SHA256SUMS
@@ -483,7 +483,7 @@ server, so there is no second program to install or version to match.
 ```yaml
 services:
   zennotes:
-    image: adibhanna/zennotes:2.84
+    image: adibhanna/zennotes:2.104
     environment:
       - ZENNOTES_AUTH_TOKEN=${ZENNOTES_AUTH_TOKEN:?}
       - ZENNOTES_VAULT_PATH=/workspace
