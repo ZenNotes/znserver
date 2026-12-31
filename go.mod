@@ -24,6 +24,6 @@ require (
 )
 
 require (
-	github.com/ZenNotes/tui v0.25.2
+	github.com/ZenNotes/tui v0.25.3
 	golang.org/x/sys v0.47.0 // indirect
 )
