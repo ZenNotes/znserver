@@ -566,8 +566,11 @@ how much of the vault can make that trip.
   and `read_record` read a `.base` database, and a credential that can write also gets
   `create_record`, `update_record` and `delete_record`. They address a record by its id,
   check each value against its field's type as the app does, and keep record pages in step,
-  so an assistant never edits `data.csv` or `schema.json` itself. A database whose folder is
-  outside a credential's paths does not exist for it.
+  so an assistant never edits `data.csv` or `schema.json` itself. The same credential can
+  shape a database: `create_database` makes one with its fields, options, formulas and views,
+  `update_database` changes them, and `delete_field` and `delete_view` remove one. A call that
+  is refused writes nothing. A database whose folder is outside a credential's paths does not
+  exist for it, and it can create one only inside them.
 - **Renames stay inside the paths.** When an assistant restricted to certain paths renames a
   note, links follow the new name only in the notes it can see. A link in a hidden note is left
   as it is and stops resolving. `zn mcp` against this server does the same from zn 0.25.0.
