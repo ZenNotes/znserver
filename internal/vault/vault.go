@@ -31,10 +31,13 @@ const (
 	internalVaultDir      = ".zennotes"
 	vaultSettingsFile     = "vault.json"
 	noteMetaCacheFile     = "note-meta-cache-v1.json"
-	noteMetaCacheVersion  = 7 // aliases and Markdown links. Desktop owns version 6.
 	noteCommentsDir       = "comments"
 	noteCommentsSuffix    = ".comments.json"
 	noteMetaReadLimit     = 64
+	// Version 7 added aliases and Markdown links, 9 reads every form of `aliases`.
+	// The desktop app writes the same file and owns versions 6 and 8: a number both
+	// use would let either trust notes the other read its own way.
+	noteMetaCacheVersion = 9
 	// formDirSuffix marks a database folder (`<Name>.base/`), a self-contained
 	// folder holding data.csv, schema.json, and record-page notes. Databases are
 	// a desktop-only feature; the server hides these folders (it neither serves

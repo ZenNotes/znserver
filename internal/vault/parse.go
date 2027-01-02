@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -786,24 +787,139 @@ func itoa(n int) string {
 	return string(buf[i:])
 }
 
-// Match shared-domain/frontmatter.ts. Spaces in a scalar alias are significant.
+// The readers below mirror packages/shared-domain/src/frontmatter.ts, held to it
+// by testdata/aliases.cases.json. Its whitespace is JavaScript's.
+const aliasSpace = `[` + assetEmbedSpaceClass + `]`
+
+var (
+	aliasDoubleRe      = regexp.MustCompile(`^("(?:[^"\\]|\\.)*")` + aliasSpace + `*(?:#.*)?$`)
+	aliasSingleRe      = regexp.MustCompile(`^'((?:[^']|'')*)'` + aliasSpace + `*(?:#.*)?$`)
+	aliasCommentRe     = regexp.MustCompile(aliasSpace + `+#.*$`)
+	aliasListCommentRe = regexp.MustCompile(`^(\[.*\])` + aliasSpace + `+#.*$`)
+	aliasListItemRe    = regexp.MustCompile(`^` + aliasSpace + `*-` + aliasSpace + `+(.*)$`)
+	aliasFieldRe       = regexp.MustCompile(`^(?i:(alias(?:es)?))` + aliasSpace + `*:(.*)$`)
+)
+
+func trimAlias(s string) string { return strings.Trim(s, assetEmbedTrimSpace) }
+
+// yamlScalarText is a YAML scalar's text. A double-quoted one is JSON-compatible
+// the way the apps write it, a single-quoted one doubles its quotes, and only an
+// unquoted one can carry a trailing `# comment`.
+func yamlScalarText(raw string) string {
+	trimmed := trimAlias(raw)
+	if m := aliasDoubleRe.FindStringSubmatch(trimmed); m != nil {
+		var text string
+		if json.Unmarshal([]byte(m[1]), &text) == nil {
+			return trimAlias(text)
+		}
+		return trimAlias(m[1][1 : len(m[1])-1])
+	}
+	if m := aliasSingleRe.FindStringSubmatch(trimmed); m != nil {
+		return trimAlias(strings.ReplaceAll(m[1], "''", "'"))
+	}
+	return unquote(aliasCommentRe.ReplaceAllString(trimmed, ""))
+}
+
+// yamlListItems is the comma-separated items of an inline list (or of a bare
+// `a, b`), as text. A comma inside a quoted item belongs to the item.
+func yamlListItems(value string) []string {
+	inner := aliasListCommentRe.ReplaceAllString(trimAlias(value), "$1")
+	if len(inner) >= 2 && inner[0] == '[' && inner[len(inner)-1] == ']' {
+		inner = inner[1 : len(inner)-1]
+	}
+	items := []string{}
+	add := func(raw string) {
+		if text := yamlScalarText(raw); text != "" {
+			items = append(items, text)
+		}
+	}
+	// Every character that matters here is one byte, so the rest passes through.
+	start := 0
+	var quote byte
+	for i := 0; i < len(inner); i++ {
+		ch := inner[i]
+		switch {
+		case quote != 0:
+			// An escaped quote, `\"` or `''`, does not end the text.
+			if (ch == '\\' && quote == '"') || (ch == '\'' && quote == '\'' && i+1 < len(inner) && inner[i+1] == '\'') {
+				i++
+			} else if ch == quote {
+				quote = 0
+			}
+		case (ch == '"' || ch == '\'') && trimAlias(inner[start:i]) == "":
+			quote = ch
+		case ch == ',':
+			add(inner[start:i])
+			start = i + 1
+		}
+	}
+	add(inner[start:])
+	return items
+}
+
+// isListAsText is true for a whole list typed as one value: `[Sam, "The
+// gardener"]`, or quoted items.
+func isListAsText(text string) bool {
+	if len(text) < 2 {
+		return false
+	}
+	first, last := text[0], text[len(text)-1]
+	return (first == '[' && last == ']' && text[1] != '[') || ((first == '"' || first == '\'') && first == last)
+}
+
+// frontmatterAliases is the note's other names, from `aliases` (or the older
+// `alias`): a YAML list, indented or not, an inline list, or one value. An
+// unquoted `Sam, Samwise` is two names, as in Obsidian; quotes keep a comma
+// inside a name. A value that holds a whole list as text, which record pages were
+// given when a database cell held `["Sam", "Samwise"]`, is read as that list.
+// (ZenNotes/zennotes#1219)
 func frontmatterAliases(body string) []string {
 	out := []string{}
 	match := frontmatterRe.FindStringSubmatch(body)
-	if len(match) < 2 {
+	if match == nil {
 		return out
 	}
-	fields := parseTaskFrontmatter(match[1])
-	values, ok := fields["aliases"]
+	found := map[string][]string{}
+	listKey := ""
+	for _, line := range strings.Split(match[1], "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if trimmed := trimAlias(line); trimmed == "" || trimmed[0] == '#' {
+			continue
+		}
+		if item := aliasListItemRe.FindStringSubmatch(line); listKey != "" && item != nil {
+			found[listKey] = append(found[listKey], yamlScalarText(item[1]))
+			continue
+		}
+		listKey = ""
+		field := aliasFieldRe.FindStringSubmatch(line)
+		if field == nil {
+			continue
+		}
+		key, value := strings.ToLower(field[1]), trimAlias(field[2])
+		switch {
+		case value == "" || value[0] == '#':
+			// Bare key: the list is on the lines that follow.
+			listKey = key
+			found[key] = nil
+		case aliasDoubleRe.MatchString(value) || aliasSingleRe.MatchString(value):
+			if text := yamlScalarText(value); isListAsText(text) {
+				found[key] = yamlListItems(text)
+			} else {
+				found[key] = []string{text}
+			}
+		default:
+			found[key] = yamlListItems(value)
+		}
+	}
+	names, ok := found["aliases"]
 	if !ok {
-		values = fields["alias"]
+		names = found["alias"]
 	}
 	seen := map[string]bool{}
-	for _, raw := range values {
-		alias := strings.TrimSpace(raw)
-		if alias != "" && !seen[alias] {
-			seen[alias] = true
-			out = append(out, alias)
+	for _, name := range names {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
 		}
 	}
 	return out
