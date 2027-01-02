@@ -165,13 +165,19 @@ func TestMCPDatabaseDesignRoundTrip(t *testing.T) {
 		t.Errorf("delete_field: %s", got)
 	}
 	mustMCP(t, url, "delete_view", map[string]any{"database": "Orders", "view": "Board"})
-	data, _ := os.ReadFile(filepath.Join(root, orders, "data.csv"))
+	data, err := os.ReadFile(filepath.Join(root, orders, "data.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.HasPrefix(string(data), "id,Item,Cost,Twice\n") || !strings.Contains(string(data), ",Lamp,30,60\n") {
 		t.Errorf("data.csv after the round trip:\n%s", data)
 	}
 
 	secret := filepath.Join(root, "inbox/Private/Secrets.base/schema.json")
-	before, _ := os.ReadFile(secret)
+	before, err := os.ReadFile(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, call := range []struct {
 		tool, want string
 		args       map[string]any
@@ -187,11 +193,13 @@ func TestMCPDatabaseDesignRoundTrip(t *testing.T) {
 			t.Errorf("%s %v: %s", call.tool, call.args, text)
 		}
 	}
-	if after, _ := os.ReadFile(secret); string(after) != string(before) {
+	if after, err := os.ReadFile(secret); err != nil || string(after) != string(before) {
 		t.Errorf("a database outside the credential's paths changed:\n%s", after)
 	}
-	if found, _ := filepath.Glob(filepath.Join(root, "inbox", "*", "Out.base")); len(found) > 0 {
-		t.Errorf("created outside the credential's paths: %v", found)
+	for _, dir := range []string{"", "inbox", "inbox/*"} {
+		if found, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(dir), "Out.base")); len(found) > 0 {
+			t.Errorf("created outside the credential's paths: %v", found)
+		}
 	}
 }
 
